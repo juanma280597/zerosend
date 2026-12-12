@@ -19,7 +19,8 @@ async function select(page: Page, files: Parameters<ReturnType<Page['locator']>[
   if (!operationRequests.has(page)) {
     const requests: string[] = [];
     operationRequests.set(page, requests);
-    page.on('request', (request) => { if (/^https?:/.test(request.url())) requests.push(request.url()); });
+    // The browser's own favicon fetch is a static page asset, not part of file processing.
+    page.on('request', (request) => { if (/^https?:/.test(request.url()) && !/\/favicon\.(ico|svg)$/.test(new URL(request.url()).pathname)) requests.push(request.url()); });
   }
   await page.locator('input[type=file]').setInputFiles(files);
   await expect(page.locator('[data-status]')).not.toContainText('Reading');
@@ -143,7 +144,10 @@ test('compressor accepts JPEG and WebP bytes with missing MIME and creates reada
     }, mime);
     await select(page, { name: 'camera.bin', mimeType: '', buffer: Buffer.from(bytes) });
     await page.locator('[data-process]').click();
-    await done(page);
+    // Tiny 2 × 2 inputs may re-encode larger; the compressor then offers the original, which is still the same format.
+    await expect(page.locator('[data-status]')).toContainText(/Done\.|The original is already optimized/);
+    await expect(page.locator('[data-result]')).toBeVisible();
+    await expect(page.locator('[data-process]')).toBeEnabled();
     const output = await downloadBytes(page);
     expect(output.name).toMatch(mime === 'image/jpeg' ? /\.jpg$/ : /\.webp$/);
   }
@@ -268,7 +272,7 @@ test('controls lock while reading and processing; file operations make no HTTP r
     HTMLCanvasElement.prototype.toBlob = function (...args) { setTimeout(() => encode.apply(this, args), 300); };
   });
   const requests: string[] = [];
-  page.on('request', (request) => { if (/^https?:/.test(request.url())) requests.push(request.url()); });
+  page.on('request', (request) => { if (/^https?:/.test(request.url())) if (!/\/favicon\.(ico|svg)$/.test(new URL(request.url()).pathname)) requests.push(request.url()); });
   await page.locator('input[type=file]').setInputFiles(png);
   await expect(page.locator('input[type=file]')).toBeDisabled();
   await expect(page.locator('[data-controls]')).toBeVisible();
@@ -312,4 +316,70 @@ test('all routes have labels, status, focus visibility and no narrow-screen hori
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
   }
+});
+
+async function photoJpeg(page: Page) {
+  // Synthetic photo-like gradient with noise, encoded as a high-quality JPEG.
+  const bytes = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 320; canvas.height = 240;
+    const context = canvas.getContext('2d')!;
+    const pixels = context.createImageData(320, 240);
+    for (let y = 0; y < 240; y++) for (let x = 0; x < 320; x++) {
+      const i = (y * 320 + x) * 4;
+      pixels.data[i] = (x * 255 / 320 + Math.random() * 20) % 256;
+      pixels.data[i + 1] = (y * 255 / 240 + Math.random() * 20) % 256;
+      pixels.data[i + 2] = ((x + y) * 255 / 560) % 256;
+      pixels.data[i + 3] = 255;
+    }
+    context.putImageData(pixels, 0, 0);
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((value) => resolve(value!), 'image/jpeg', 0.95));
+    return Array.from(new Uint8Array(await blob.arrayBuffer()));
+  });
+  return { name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(bytes) };
+}
+
+test('compressor offers the original file when re-encoding does not make it smaller', async ({ page }) => {
+  await page.goto('/tools/image-compressor');
+  const photo = await photoJpeg(page);
+  await select(page, photo);
+  await page.locator('[data-quality]').fill('100');
+  await page.locator('[data-process]').click();
+  await expect(page.locator('[data-status]')).toContainText('The original is already optimized');
+  await expect(page.locator('[data-result]')).toBeVisible();
+  await expect(page.locator('[data-download]')).toHaveText('Download original image');
+  const offered = await downloadBytes(page);
+  expect(offered.name).toBe('photo.jpg');
+  expect(offered.bytes.equals(photo.buffer)).toBe(true);
+  await expect(page.locator('[data-result-size]')).toHaveText(await page.locator('[data-original-size]').textContent() as string);
+  // Converting to another format still returns the converted file, even if it is not smaller.
+  await page.locator('[data-format]').selectOption('image/png');
+  await page.locator('[data-process]').click();
+  await done(page);
+  expect((await downloadBytes(page)).name).toBe('photo-compressed.png');
+  // A later run that does shrink the file restores the normal compressed download.
+  await select(page, await photoJpeg(page));
+  await page.locator('[data-format]').selectOption('same');
+  await page.locator('[data-quality]').fill('40');
+  await page.locator('[data-process]').click();
+  await done(page);
+  await expect(page.locator('[data-download]')).toHaveText('Download compressed image');
+  const compressed = await downloadBytes(page);
+  expect(compressed.name).toBe('photo-compressed.jpg');
+  await expect(page.locator('[data-saving]')).toContainText('−');
+});
+
+test('favicon, contact page and sitemap are published', async ({ page, request }) => {
+  for (const path of ['/favicon.ico', '/favicon.svg']) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(200);
+  }
+  await page.goto('/');
+  await expect(page.locator('link[rel="icon"]')).toHaveCount(2);
+  await page.goto('/contact');
+  await expect(page.locator('h1')).toHaveText('Get in touch');
+  await expect(page.locator('form')).toHaveCount(0);
+  await expect(page.locator('footer nav a[href="/contact"]')).toHaveCount(1);
+  const sitemap = await (await request.get('/sitemap.xml')).text();
+  expect(sitemap).toContain('/contact</loc>');
 });

@@ -1,0 +1,8 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+// TODO: add the public contact email once the owner confirms which address to publish.
+const contactEmail: string | null = null;
+---
+<BaseLayout title="Contact | ZeroSend" description="How to reach the ZeroSend maintainer with questions, bug reports, or feedback about the browser file tools.">
+  <section class="section"><div class="container narrow"><p class="eyebrow">CONTACT</p><h1>Get in touch</h1><p>Questions, bug reports, and suggestions about ZeroSend are welcome. This page lists contact details only; it does not include a form and does not send anything from your browser.</p><h2>Email</h2>{contactEmail ? <p>Write to <a href={`mailto:${contactEmail}`}>{contactEmail}</a>.</p> : <p>A contact email will be published here soon.</p>}<h2>Before you write</h2><p>Please do not attach personal or sensitive files to a message. ZeroSend processes supported files locally in your browser, so the maintainer never needs a copy of your files to help. Describing the tool, your browser, and what happened is usually enough.</p><h2>Privacy</h2><p>See the <a href="/privacy">privacy page</a> for how ZeroSend keeps file processing on your device, and the <a href="/terms">terms of use</a>.</p></div></section>
+</BaseLayout>

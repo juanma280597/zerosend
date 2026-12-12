@@ -13,6 +13,8 @@ export function initImageTool(root: HTMLElement, mode: 'compress' | 'webp' | 're
   const width = root.querySelector<HTMLInputElement>('[data-width]');
   const height = root.querySelector<HTMLInputElement>('[data-height]');
   const lock = root.querySelector<HTMLInputElement>('[data-lock]');
+  const download = root.querySelector<HTMLAnchorElement>('[data-download]');
+  const downloadLabel = download?.textContent ?? '';
   let selected: { file: File; mime: string; width: number; height: number } | null = null;
   let working = false;
 
@@ -95,15 +97,27 @@ export function initImageTool(root: HTMLElement, mode: 'compress' | 'webp' | 're
       const blob = await canvasToBlob(canvas, mime, Number(quality.value) / 100);
       if (!ui.isCurrent(revision)) return;
       const set = (selector: string, value: string) => { const element = root.querySelector(selector); if (element) element.textContent = value; };
+      // Only when the output keeps the input format; choosing another format is an explicit conversion request.
+      const keepOriginal = mode === 'compress' && blob.type === source.mime && blob.size >= source.file.size;
+      // When the original is offered, the stats describe the file that will actually be downloaded.
+      const offeredSize = keepOriginal ? source.file.size : blob.size;
       set('[data-original-size]', formatBytes(source.file.size));
-      set('[data-result-size]', formatBytes(blob.size));
-      const delta = (source.file.size - blob.size) / source.file.size * 100;
+      set('[data-result-size]', formatBytes(offeredSize));
+      const delta = (source.file.size - offeredSize) / source.file.size * 100;
       set('[data-saving]', `${delta >= 0 ? '−' : '+'}${Math.abs(delta).toFixed(1)}%`);
       set('[data-original-dim]', `${source.width} × ${source.height}`);
       set('[data-result-dim]', `${w} × ${h}`);
       const suffix = mode === 'resize' ? `-${w}x${h}` : mode === 'compress' ? '-compressed' : '';
-      ui.show(blob, `${safeBaseName(source.file.name)}${suffix}.${fileExtensionForMime(blob.type)}`);
-      ui.message('Done. Inspect the locally created result before downloading.');
+      // If re-encoding did not shrink the file, offer the untouched original instead.
+      if (keepOriginal) {
+        ui.show(source.file, `${safeBaseName(source.file.name)}.${fileExtensionForMime(source.mime)}`);
+        if (download) download.textContent = 'Download original image';
+        ui.message('The original is already optimized: the compressed version was not smaller, so you can download your original file instead. Try a lower quality or another output format.');
+      } else {
+        ui.show(blob, `${safeBaseName(source.file.name)}${suffix}.${fileExtensionForMime(blob.type)}`);
+        if (download) download.textContent = downloadLabel;
+        ui.message('Done. Inspect the locally created result before downloading.');
+      }
     } catch (error) {
       if (!ui.isCurrent(revision)) return;
       ui.message(error instanceof Error && /^(Enter |Images must|This browser|The browser|Canvas |This image could not be drawn)/.test(error.message)

@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 // Deliberately conservative gate. Every match needs a human privacy-boundary review.
 const prohibited = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|\bimportScripts\s*\(|<form\b|https?:\/\/[^\s'"<>]+/g;
 // Schema identifiers and build-time canonical fallbacks are not network operations.
-const identifiers = new Set(['https://schema.org', 'https://zerosend.example', 'https://schema.org/WebApplication', 'http://www.sitemaps.org/schemas/sitemap/0.9']);
+const identifiers = new Set(['https://schema.org', 'https://zerosend.example', 'https://schema.org/WebApplication', 'http://www.sitemaps.org/schemas/sitemap/0.9', 'http://www.w3.org/2000/svg']);
 const matches = [];
 async function scan(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
