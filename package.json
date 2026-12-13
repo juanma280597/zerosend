@@ -12,6 +12,7 @@
     "preview": "astro preview",
     "check": "astro check",
     "test": "node --experimental-strip-types --test tests/helpers.test.mjs",
+    "test:seo": "python3 tests/seo.py",
     "test:browser": "playwright test",
     "audit:privacy": "node scripts/audit-privacy.mjs"
   },
