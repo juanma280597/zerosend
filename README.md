@@ -54,11 +54,13 @@ Validation (also run by GitHub Actions):
 npm run check
 npm test
 npm run audit:privacy
-npm run build
+PUBLIC_SITE_URL=https://seo.zerosend.test npm run build
+npm run test:seo
 npx playwright install chromium webkit
 npm run test:browser
 ```
 
+The SEO check uses Python 3’s standard library to read the generated files in `dist`.
 On Linux, install browser system dependencies with `npx playwright install --with-deps chromium webkit`.
 Playwright and Node type definitions are development-only dependencies; no testing code is shipped.
 Browser tests serve `dist` with the production CSP and use synthetic files only. The local test

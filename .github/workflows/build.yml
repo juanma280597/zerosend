@@ -27,7 +27,11 @@ jobs:
       - name: Type and Astro checks
         run: npm run check
       - name: Build static site
+        env:
+          PUBLIC_SITE_URL: https://seo.zerosend.test
         run: npm run build
+      - name: Check SEO URLs in the static build
+        run: npm run test:seo
       - name: Validation regression tests
         run: npm test
       - name: Privacy primitive review
